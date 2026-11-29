@@ -48,6 +48,15 @@ export default async function StaffInvoiceDetailsPage({ params }: { params: Prom
   const status = st === "credited" ? { label: "RECEIVED", cls: "bg-[#1f7cf0] text-white", icon: Download } : st === "completed" ? { label: "PAID", cls: "bg-[#1a9c4b] text-white", icon: CheckCircle2 } : st === "approved" ? { label: "APPROVED", cls: "bg-[#e0a11b] text-white", icon: CheckCircle2 } : st === "rejected" ? { label: "FAILED", cls: "bg-[#e0243f] text-white", icon: XCircle } : { label: "PENDING", cls: "bg-[#e0a11b] text-white", icon: Clock };
   const method = (payment.paymentMethod || "").toLowerCase();
   const isBank = method === "bank";
+  // Staff mobile recharges are stored in the payments table with paymentMethod
+  // "cash" and NO dedicated columns — the operator + target number live only in
+  // the description: "[RECHARGE] <Operator> [প্যাক: <pack> ]<01XXXXXXXXX> · TrxID <trx>".
+  // Parse them out so the Sender card shows the recharge number + operator
+  // instead of a bare "cash" (display only — no data is changed).
+  const desc = payment.description || "";
+  const isRecharge = (payment.invoiceNumber || "").toUpperCase().startsWith("RCH-") || desc.trimStart().startsWith("[RECHARGE]");
+  const rechargeOperator = isRecharge ? (desc.match(/\[RECHARGE\]\s+(\S+)/)?.[1] ?? null) : null;
+  const rechargePhone = isRecharge ? (desc.match(/\b(01\d{9})\b/)?.[1] ?? null) : null;
   const amount = Number(payment.amount || 0);
   const Row = ({ k, v, accent }: { k: string; v: React.ReactNode; accent?: string }) => (
     <div className="flex items-center justify-between gap-3 py-2 border-b border-[#eef1f6] last:border-0 text-[13px]"><span className="font-semibold text-[#3d4a63]">{k}</span><span className={clsx("font-extrabold", accent)}>{v}</span></div>
@@ -138,7 +147,7 @@ export default async function StaffInvoiceDetailsPage({ params }: { params: Prom
           <div className="flex items-start gap-3">
             <span className="flex flex-col gap-0.5 min-w-0 flex-1 text-[12.5px] text-[#3d4a63]">
               <span className="text-[15px] font-extrabold text-[#16213a]">SE ELECTRONICS <span className="text-[10px] font-bold text-[#5b6784] tracking-[2px] uppercase">Corporate Office</span></span>
-              {isBank ? (<><span>Bank: <b>{payment.senderBankInfo?.bankName || "Corporate Bank"}</b></span><span>Account: <b>{payment.senderBankInfo?.accountNumber || "********4590"}</b></span></>) : (<><span>Merchant: <b>{payment.senderWalletNumber || "N/A"}</b></span><span>Payment Method: <b>{st === "credited" ? "SE Virtual Account" : payment.paymentMethod || "N/A"}</b></span><span>Trx ID: <b>{payment.transactionId || "N/A"}</b></span></>)}
+              {isBank ? (<><span>Bank: <b>{payment.senderBankInfo?.bankName || "Corporate Bank"}</b></span><span>Account: <b>{payment.senderBankInfo?.accountNumber || "********4590"}</b></span></>) : isRecharge ? (<><span>Recharge Number: {rechargePhone ? <a href={`tel:${rechargePhone}`} className="font-bold text-[#1f5fc9]">{rechargePhone}</a> : <b>N/A</b>}</span><span>Operator: <b>{rechargeOperator || "N/A"}</b></span><span>Payment Method: <b>Mobile Recharge</b></span><span>Trx ID: <b>{payment.transactionId || "N/A"}</b></span></>) : (<><span>Merchant: <b>{payment.senderWalletNumber || "N/A"}</b></span><span>Payment Method: <b>{st === "credited" ? "SE Virtual Account" : payment.paymentMethod || "N/A"}</b></span><span>Trx ID: <b>{payment.transactionId || "N/A"}</b></span></>)}
             </span>
             <span className="shrink-0 inline-flex items-center gap-1 h-7 px-2 rounded-md bg-[#e9f9ef] text-[#178a42] text-[10px] font-extrabold uppercase"><CheckCircle2 size={12} />Verified merchant</span>
           </div>

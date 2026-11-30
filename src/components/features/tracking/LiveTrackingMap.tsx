@@ -2,7 +2,7 @@
 
 import clsx from "clsx";
 import "leaflet/dist/leaflet.css";
-import { Clock, LocateFixed, MapPin, Navigation, Phone, Route } from "lucide-react";
+import { Clock, LocateFixed, MapPin, Navigation, Phone, Route, TriangleAlert } from "lucide-react";
 import LocationAccessCard from "./LocationAccessCard";
 import { useEffect, useRef, useState } from "react";
 
@@ -159,6 +159,10 @@ export default function LiveTrackingMap({ serviceId, dark = false }: { serviceId
   const base = dark ? "border-[#1d3d7a] bg-[linear-gradient(135deg,#0c2254_0%,#0a1a40_100%)] text-white" : "border-[#dfe6f2] bg-white text-[#16213a]";
   const sub = dark ? "text-white/70" : "text-[#5b6784]";
   const updatedAgo = data.staffPos?.at ? Math.max(0, Math.round((Date.now() - new Date(data.staffPos.at).getTime()) / 60000)) : null;
+  // The technician's position is only pushed while his phone keeps the app in the
+  // foreground; if it stops the last-known pin can be far from where he really is,
+  // so warn the customer instead of presenting a stale pin as "live".
+  const stale = updatedAgo != null && updatedAgo >= 10;
 
   return (
     <section className={clsx("rounded-md border overflow-hidden shadow-[0_6px_18px_rgba(0,0,0,0.2)]", base)}>
@@ -192,9 +196,16 @@ export default function LiveTrackingMap({ serviceId, dark = false }: { serviceId
         </div>
       )}
 
+      {stale && (
+        <div className="mx-2.5 mt-1 flex items-start gap-2 rounded-md border border-[#f3d08a] bg-[#fff7e6] px-2.5 py-2 text-[12px] font-medium text-[#8a5a00]">
+          <TriangleAlert size={15} className="mt-[1px] shrink-0 text-[#d9880a]" />
+          <span>টেকনিশিয়ানের লাইভ লোকেশন {bn(updatedAgo!)} মিনিট ধরে আপডেট হয়নি — তিনি অ্যাপটি খোলা না রাখলে ম্যাপে তাঁর সর্বশেষ জানা অবস্থান দেখাবে, বর্তমান অবস্থান নয়।</span>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-2.5 py-2 text-[12px]">
         {eta && <span className={clsx("inline-flex items-center gap-1", sub)}><Route size={13} />প্রায় {bn(eta.km.toFixed(1))} কিমি দূরে</span>}
-        {updatedAgo != null && <span className={clsx("inline-flex items-center gap-1", sub)}><Clock size={13} />{updatedAgo === 0 ? "এইমাত্র আপডেট" : `${bn(updatedAgo)} মিনিট আগে আপডেট`}</span>}
+        {updatedAgo != null && <span className={clsx("inline-flex items-center gap-1", stale ? "text-[#d9880a] font-semibold" : sub)}><Clock size={13} />{updatedAgo === 0 ? "এইমাত্র আপডেট" : `${bn(updatedAgo)} মিনিট আগে আপডেট`}</span>}
       </div>
 
       {!data.customerPos && (

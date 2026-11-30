@@ -4,7 +4,7 @@ import { saveCustomerLocation } from "@/actions/trackingActions";
 import clsx from "clsx";
 import { CheckCircle2, MapPin, TriangleAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 type Props = {
   role: "customer" | "staff";
@@ -46,24 +46,7 @@ export default function LocationAccessCard({ role, serviceId, dark = false, onDo
   const [state, setState] = useState<"idle" | "asking" | "granted" | "denied">("idle");
   const [error, setError] = useState("");
 
-  // If the permission is already granted, show the green state straight away.
-  useEffect(() => {
-    let cancelled = false;
-    try {
-      navigator.permissions?.query({ name: "geolocation" as PermissionName }).then((r) => {
-        if (cancelled) return;
-        if (r.state === "granted") setState("granted");
-        else if (r.state === "denied") setState("denied");
-      });
-    } catch {
-      /* permissions API not available: stay idle */
-    }
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const ask = () => {
+  const ask = useCallback(() => {
     if (!("geolocation" in navigator)) {
       setState("denied");
       setError("এই ফোনে লোকেশন সাপোর্ট নেই।");
@@ -94,7 +77,31 @@ export default function LocationAccessCard({ role, serviceId, dark = false, onDo
       },
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 },
     );
-  };
+  }, [role, serviceId, onDone, router]);
+
+  // If the permission is already granted: a customer still needs THIS service's
+  // coordinates saved to the server, so capture + save them silently instead of
+  // only flipping to the green state. Without this the map never receives
+  // customerPos, so the destination pin, route line and ETA never draw — the
+  // technician's marker floats alone and looks "wrong". Staff only needs the
+  // visual "granted" (their position is posted from the report page separately).
+  useEffect(() => {
+    let cancelled = false;
+    try {
+      navigator.permissions?.query({ name: "geolocation" as PermissionName }).then((r) => {
+        if (cancelled) return;
+        if (r.state === "granted") {
+          if (role === "customer" && serviceId) ask();
+          else setState("granted");
+        } else if (r.state === "denied") setState("denied");
+      });
+    } catch {
+      /* permissions API not available: stay idle */
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [role, serviceId, ask]);
 
   const granted = state === "granted";
   const denied = state === "denied";

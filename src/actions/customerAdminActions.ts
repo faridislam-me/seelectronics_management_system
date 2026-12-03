@@ -2,7 +2,7 @@
 
 import { db } from "@/db/drizzle";
 import { computeManualDiscount, ManualDiscount, parseManualDiscount, stripManualDiscount, withManualDiscount } from "@/lib/invoiceDiscount";
-import { customers, invoices, products, referralBonuses } from "@/db/schema";
+import { customers, invoices, products, referralBonuses, services } from "@/db/schema";
 import { verifySession } from "@/lib";
 import { SearchParams } from "@/types";
 import { and, eq, ilike, inArray, or, sql } from "drizzle-orm";
@@ -831,6 +831,21 @@ export const updateCustomer = async (
         ...(data.sellerId !== undefined && { sellerId: data.sellerId || null }),
       })
       .where(eq(customers.customerId, customerId));
+
+    // 1b. Propagate the name/phone/address snapshot to every record that keeps
+    //     its own copy, so a customer edit shows everywhere — not only in the
+    //     Customer Profile. Each service/repair/install row and each invoice
+    //     stores customerName/customerPhone/customerAddress captured at creation;
+    //     without this sync the Service View, Service List, Install List and the
+    //     public tracking page keep showing the OLD name & phone after an edit.
+    await db
+      .update(services)
+      .set({ customerName: data.name, customerPhone: data.phone, customerAddress: data.address })
+      .where(eq(services.customerId, customerId));
+    await db
+      .update(invoices)
+      .set({ customerName: data.name, customerPhone: data.phone, customerAddress: data.address })
+      .where(eq(invoices.customerId, customerId));
 
     // 2. Update the primary invoice only. A customer can now own several
     //    invoices (one per purchase); editing the customer must not overwrite

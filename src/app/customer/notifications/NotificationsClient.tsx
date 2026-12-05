@@ -29,6 +29,16 @@ const kindOf = (type: string): FeedItem["kind"] => {
 };
 const titleOf = (type: string) =>
   TITLE_MAP[type] || (type ? type.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) : "Notification");
+// Recharge badges reflect the real state instead of the default "Success"
+// that every payment-kind notification would otherwise show.
+const tagOf = (type: string): FeedItem["tag"] => {
+  switch (type) {
+    case "recharge_delivered": return { label: "Success", tone: "success" };
+    case "recharge_accepted": return { label: "প্রক্রিয়াধীন", tone: "info" };
+    case "recharge_refund": return { label: "ব্যর্থ", tone: "danger" };
+    default: return undefined;
+  }
+};
 
 function Feed({ data }: { data: Promise<FeedData> }) {
   const [a, n] = use(data);
@@ -40,7 +50,7 @@ function Feed({ data }: { data: Promise<FeedData> }) {
     const list: FeedItem[] = [];
     if (a.success && a.data) {
       for (const x of a.data as any[]) {
-        list.push({ id: x.id, isRead: x.isRead || !!read[x.id], createdAt: x.createdAt, title: titleOf(x.type), message: x.message, link: x.link, kind: kindOf(x.type),
+        list.push({ id: x.id, isRead: x.isRead || !!read[x.id], createdAt: x.createdAt, title: titleOf(x.type), message: x.message, link: x.link, kind: kindOf(x.type), tag: tagOf(x.type),
           onOpen: async () => { markLocal(x.id); await markCustomerNotificationAsRead(x.id); } });
       }
     }

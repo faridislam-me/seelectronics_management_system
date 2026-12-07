@@ -1172,6 +1172,13 @@ export const sellerUpdateCustomerContact = async (customerId: string, input: { n
     if (!customer) return { success: false, message: "এই কাস্টমার আপনার তালিকায় নেই" };
 
     await db.update(customers).set({ name, phone, address }).where(eq(customers.customerId, customerId));
+    // Propagate the contact snapshot to every record that keeps its own copy, so
+    // the edit shows everywhere — not only on the account. Each service/repair/
+    // install row stores customerName/customerPhone/customerAddress captured at
+    // creation; without this sync the Service View, Service List, Install List and
+    // the public tracking page keep showing the OLD name & phone after a seller
+    // edit (same fix the admin updateCustomer path already applies).
+    await db.update(services).set({ customerName: name, customerPhone: phone, customerAddress: address }).where(eq(services.customerId, customerId));
     await db.update(invoices).set({ customerName: name, customerPhone: phone, customerAddress: address }).where(eq(invoices.customerId, customerId));
 
     revalidatePath("/seller/customers");

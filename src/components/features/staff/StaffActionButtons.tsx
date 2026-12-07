@@ -6,11 +6,12 @@ import {
   setStaffCredentials,
   toggleStaffStatus,
 } from "@/actions";
+import { adminResetWithdrawPin } from "@/actions/withdrawPinActions";
 import { Modal } from "@/components/ui";
 import { StaffsType } from "@/types";
 import { useRef, useState } from "react";
 import { Id, toast } from "react-toastify";
-import { ShieldCheck, ShieldOff, CreditCard } from "lucide-react";
+import { ShieldCheck, ShieldOff, CreditCard, KeyRound } from "lucide-react";
 import RegistrationForm from "./RegistrationForm";
 import StaffProfileModal from "./StaffProfileModal";
 import PaymentForm from "../payments/PaymentForm";
@@ -91,6 +92,22 @@ export default function StaffActionButtons({
         autoClose: 1500,
       });
     }
+  };
+
+  // Admin can only CLEAR the withdrawal PIN (never see/set it); the staff
+  // member sets a new one on their next payment request.
+  const resetWithdrawPinHandler = async () => {
+    const confirmed = window.confirm(
+      `${staffData.name} এর উইথড্র PIN রিসেট (মুছে) করবেন? স্টাফ পরের উত্তোলনে নতুন PIN সেট করবেন।`,
+    );
+    if (!confirmed) return;
+    toastId.current = toast("Resetting PIN...", { autoClose: false });
+    const res = await adminResetWithdrawPin("staff", staffData.staffId);
+    toast.update(toastId.current, {
+      type: res.success ? "success" : "error",
+      render: res.message,
+      autoClose: 2500,
+    });
   };
 
   const deleteTechnicianHandler = async () => {
@@ -255,6 +272,16 @@ export default function StaffActionButtons({
             )}
             <span className="text-[10px] font-black uppercase tracking-widest">
               {staffData.isActiveStaff ? "Block Staff" : "Activate Staff"}
+            </span>
+          </button>
+
+          <button
+            onClick={resetWithdrawPinHandler}
+            className="flex flex-col items-center justify-center gap-2 p-4 bg-violet-50 text-violet-600 rounded-md hover:bg-violet-100 transition-colors border border-violet-100"
+          >
+            <KeyRound size={24} />
+            <span className="text-[10px] font-black uppercase tracking-widest text-center">
+              Reset Withdraw PIN
             </span>
           </button>
 
@@ -430,6 +457,13 @@ export default function StaffActionButtons({
           ) : (
             <ShieldCheck size={24} />
           )}
+        </button>
+        <button
+          onClick={resetWithdrawPinHandler}
+          title="Reset Withdraw PIN (ভুলে গেলে)"
+          className="size-10 __center text-violet-600"
+        >
+          <KeyRound size={24} strokeWidth={1.5} />
         </button>
         <button
           onClick={deleteTechnicianHandler}

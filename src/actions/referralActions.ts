@@ -88,6 +88,8 @@ export const requestReferralPayment = async (data: {
   amount: number;
   paymentMethod: any;
   walletNumber: string;
+  /** Withdrawal PIN (4–6 digits). Required — verified before any balance is reserved. */
+  pin?: string;
 }) => {
   try {
     const session = await verifySession(false, "customer");
@@ -105,8 +107,21 @@ export const requestReferralPayment = async (data: {
       return { success: false, message: "Only VIP members can request payouts" };
     }
 
+    if (!(Number(data.amount) > 0)) {
+      return { success: false, message: "সঠিক পরিমাণ দিন" };
+    }
+
     if (Number(customer.referralBalance) < data.amount) {
       return { success: false, message: "Insufficient balance" };
+    }
+
+    // Withdrawal PIN gate: the app stays logged in on the phone, so anyone
+    // holding it could cash out. Nothing is reserved/created unless the PIN
+    // matches (lockout after repeated failures — see lib/withdrawPin).
+    const { verifyWithdrawPin } = await import("@/lib/withdrawPin");
+    const pinCheck = await verifyWithdrawPin("customer", customerId, data.pin);
+    if (!pinCheck.ok) {
+      return { success: false, message: pinCheck.message, pinError: pinCheck.code };
     }
 
     // Reserve (deduct) the balance now so the customer can't request more than they have.

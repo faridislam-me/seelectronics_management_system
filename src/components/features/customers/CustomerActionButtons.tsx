@@ -1,6 +1,8 @@
 "use client";
 
 import { deleteCustomer, sendInvoiceDownloadLink, updateCustomerVipStatus, toggleCustomerDashboard } from "@/actions";
+import { adminResetWithdrawPin } from "@/actions/withdrawPinActions";
+import { KeyRound } from "lucide-react";
 import { sendDueVoiceCall } from "@/actions/voiceReminderActions";
 import { getProducts } from "@/actions/productActions";
 import { ProductSelectionModal } from "@/components";
@@ -69,6 +71,22 @@ export default function CustomerActionButtons({
   const viewHandler = () => {
     setShowInfoModal(true);
     fetchProducts();
+  };
+
+  // Admin can only CLEAR the withdrawal PIN (never see/set it); the customer
+  // sets a new one on their next cash-out.
+  const resetWithdrawPinHandler = async () => {
+    const confirmed = window.confirm(
+      `${customerData.name} এর উইথড্র PIN রিসেট (মুছে) করবেন? গ্রাহক পরের উত্তোলনে নতুন PIN সেট করবেন।`,
+    );
+    if (!confirmed) return;
+    toastId.current = toast("Resetting PIN...", { autoClose: false });
+    const res = await adminResetWithdrawPin("customer", customerData.customerId);
+    toast.update(toastId.current, {
+      type: res.success ? "success" : "error",
+      render: res.message,
+      autoClose: 2500,
+    });
   };
 
   const deleteCustomerHandler = async () => {
@@ -325,6 +343,14 @@ export default function CustomerActionButtons({
             <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 10.5V6.75a4.5 4.5 0 119 0v3.75M3.75 21.75h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H3.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z" />
           </svg>
         )}
+      </button>
+
+      <button
+        title="Reset Withdraw PIN (ভুলে গেলে)"
+        onClick={resetWithdrawPinHandler}
+        className="text-indigo-500 hover:text-indigo-700"
+      >
+        <KeyRound className="size-6" strokeWidth={1.5} />
       </button>
 
       <button

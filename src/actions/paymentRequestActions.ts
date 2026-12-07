@@ -2,7 +2,8 @@
 
 import { db } from "@/db/drizzle";
 import { payments, staffs } from "@/db/schema";
-import { sendSMS } from "@/lib";
+import { sendSMS, verifySession } from "@/lib";
+import { verifyWithdrawPin } from "@/lib/withdrawPin";
 import { generateRandomId } from "@/utils";
 import { and, eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
@@ -13,6 +14,8 @@ const PaymentRequestSchema = z.object({
   serviceId: z.string().optional(),
   amount: z.coerce.number().min(1),
   description: z.string().optional(),
+  /** Withdrawal PIN; validated separately so the user gets a clear Bangla message. */
+  pin: z.string().optional(),
 });
 
 /**
@@ -68,6 +71,13 @@ export async function requestPayment(_prevState: any, formData: FormData) {
     const rawData = Object.fromEntries(formData);
     const validated = PaymentRequestSchema.parse(rawData);
 
+    // The request must come from the logged-in staff's own session: the
+    // staffId in the form is only accepted when it matches the session user.
+    const session = await verifySession(false, "staff");
+    if (!session || session.userId !== validated.staffId) {
+      return { success: false, message: "Unauthorized" };
+    }
+
     const staffData = await db.query.staffs.findFirst({
       where: eq(staffs.staffId, validated.staffId),
     });
@@ -94,6 +104,13 @@ export async function requestPayment(_prevState: any, formData: FormData) {
         success: false,
         message: `Insufficient balance. Available: ৳${Math.floor(balanceRes.balance).toLocaleString()}`,
       };
+    }
+
+    // Withdrawal PIN gate — must pass BEFORE the payment row is created.
+    // Wrong/missing PIN => nothing is inserted (lockout after repeated failures).
+    const pinCheck = await verifyWithdrawPin("staff", validated.staffId, validated.pin);
+    if (!pinCheck.ok) {
+      return { success: false, message: pinCheck.message, pinError: pinCheck.code };
     }
 
     const paymentId = generateRandomId();

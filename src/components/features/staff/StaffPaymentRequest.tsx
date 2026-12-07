@@ -1,7 +1,8 @@
 "use client";
 
 import { requestPayment } from "@/actions/paymentRequestActions";
-import { useActionState, useState } from "react";
+import { useWithdrawPinGate } from "@/components/ui/WithdrawPinPopup";
+import { useRef, useState } from "react";
 import { toast } from "react-toastify";
 
 interface StaffPaymentRequestProps {
@@ -14,24 +15,35 @@ export default function StaffPaymentRequest({
   completedServices = [],
 }: StaffPaymentRequestProps) {
   const [selectedService, setSelectedService] = useState("");
-  const [state, formAction, isPending] = useActionState(
-    async (_prev: any, formData: FormData) => {
-      const res = await requestPayment(_prev, formData);
-      if (res.success) {
-        toast.success(res.message);
-        setSelectedService("");
-      } else {
-        toast.error(res.message);
-      }
-      return res;
-    },
-    undefined,
-  );
+  const formRef = useRef<HTMLFormElement>(null);
+  const { requirePin, pinPopup, pinBusy: isPending } = useWithdrawPinGate();
+
+  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const formData = new FormData(e.currentTarget);
+    // Withdrawal PIN gate: first time -> set PIN popup, afterwards -> enter PIN.
+    requirePin(
+      (pin) => {
+        formData.set("pin", pin);
+        return requestPayment(undefined, formData);
+      },
+      (res) => {
+        if (res.success) {
+          toast.success(res.message);
+          setSelectedService("");
+          formRef.current?.reset();
+        } else {
+          toast.error(res.message);
+        }
+      },
+    );
+  };
 
   const hasCompletedServices = completedServices.length > 0;
 
   return (
-    <form action={formAction} className="space-y-3">
+    <form ref={formRef} onSubmit={handleSubmit} className="space-y-3">
+      {pinPopup}
       <input type="hidden" name="staffId" value={staffId} />
       {!hasCompletedServices && (
         <input type="hidden" name="serviceId" value="" />

@@ -1,8 +1,9 @@
 "use client";
 
 import { requestPayment } from "@/actions/paymentRequestActions";
+import { useWithdrawPinGate } from "@/components/ui/WithdrawPinPopup";
 import { useRouter } from "next/navigation";
-import { useActionState, useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "react-toastify";
 
 interface PaymentRequestModalProps {
@@ -16,23 +17,32 @@ export default function PaymentRequestModal({
   serviceId,
   onClose,
 }: PaymentRequestModalProps) {
-  const [state, action, isPending] = useActionState(requestPayment, undefined);
   const [amount, setAmount] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("bkash");
   const [description, setDescription] = useState("");
   const [showSuccess, setShowSuccess] = useState(false);
   const router = useRouter();
+  const { requirePin, pinPopup, pinBusy: isPending } = useWithdrawPinGate();
 
-  useEffect(() => {
-    if (state?.success) {
-      setShowSuccess(true);
-    } else if (state?.success === false) {
-      toast.error(state.message);
-    }
-  }, [state]);
+  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const formData = new FormData(e.currentTarget);
+    // Withdrawal PIN gate: first time -> set PIN popup, afterwards -> enter PIN.
+    requirePin(
+      (pin) => {
+        formData.set("pin", pin);
+        return requestPayment(undefined, formData);
+      },
+      (res) => {
+        if (res?.success) setShowSuccess(true);
+        else if (res?.success === false) toast.error(res.message);
+      },
+    );
+  };
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+      {pinPopup}
       <div className="bg-white rounded-md p-6 w-full max-w-md shadow-xl animate-in fade-in zoom-in duration-200">
         <div className="flex justify-between items-center mb-6">
           <h2 className="text-xl font-bold text-gray-900">Request Payment</h2>
@@ -57,7 +67,7 @@ export default function PaymentRequestModal({
           </button>
         </div>
 
-        <form action={action} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-4">
           <input type="hidden" name="staffId" value={staffId} />
           <input type="hidden" name="serviceId" value={serviceId} />
 
@@ -118,6 +128,8 @@ export default function PaymentRequestModal({
               className="w-full px-4 py-2 border border-gray-200 rounded-md focus:ring-2 focus:ring-blue-500 outline-none h-24 resize-none"
             />
           </div>
+
+          <p className="text-xs text-gray-500 font-medium">উত্তোলনের সময় আপনার উইথড্র PIN দিতে হবে।</p>
 
           <div className="flex gap-3 pt-2">
             <button

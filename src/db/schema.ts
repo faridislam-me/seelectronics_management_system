@@ -198,6 +198,16 @@ export const customers = pgTable(
     warrantyStoppedAt: timestamp({ withTimezone: true }),
     /** Why the customer is blocked: 'due' (unpaid due) | 'misuse' (warranty void). null = legacy, treated as 'due'. */
     warrantyStopReason: varchar({ length: 20 }),
+    /**
+     * Withdrawal PIN (bcrypt hash of a 4–6 digit PIN). null = not set yet; the
+     * customer is asked to set one the first time they cash out. Only the
+     * hash is ever stored; an admin can only CLEAR it (see withdrawPinActions).
+     */
+    withdrawPinHash: text(),
+    /** Consecutive wrong-PIN attempts; reset to 0 on success / admin reset. */
+    withdrawPinFailedAttempts: integer().default(0).notNull(),
+    /** While set and in the future, every PIN check is refused (brute-force lockout). */
+    withdrawPinLockedUntil: timestamp({ withTimezone: true }),
     sellerId: varchar({ length: 255 }).references(() => sellers.sellerId, {
       onDelete: "set null",
     }),
@@ -691,6 +701,10 @@ export const staffs = pgTable(
     paymentPreference: paymentTypesEnum().notNull(),
     walletNumber: varchar({ length: 255 }),
     bankInfo: json().$type<BankInfo>(),
+    /** Withdrawal PIN (bcrypt hash). null = not set; see customers.withdrawPinHash. */
+    withdrawPinHash: text(),
+    withdrawPinFailedAttempts: integer().default(0).notNull(),
+    withdrawPinLockedUntil: timestamp({ withTimezone: true }),
     docs: text(), // JSON array of document URLs/keys
     createdFrom: createdFromTypesEnum().notNull(),
     smsNotificationEnabled: boolean().default(true).notNull(),

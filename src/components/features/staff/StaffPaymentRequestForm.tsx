@@ -2,9 +2,10 @@
 
 import { requestPayment } from "@/actions/paymentRequestActions";
 import { Check, FileText, Pencil, Send, X } from "lucide-react";
-import { useActionState, useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "react-toastify";
 import LowBalancePopup from "@/components/ui/LowBalancePopup";
+import { useWithdrawPinGate } from "@/components/ui/WithdrawPinPopup";
 
 interface StaffPaymentRequestFormProps {
   staffId: string;
@@ -15,27 +16,43 @@ interface StaffPaymentRequestFormProps {
 export function StaffPaymentRequestForm({ staffId, balance, name }: StaffPaymentRequestFormProps) {
   const [showSuccess, setShowSuccess] = useState(false);
   const [lowBalance, setLowBalance] = useState(false);
-  const [, formAction, isPending] = useActionState(
-    async (_prev: any, formData: FormData) => {
-      const amount = Number(formData.get("amount") || 0);
-      if (balance !== undefined && (balance <= 0 || amount > balance)) {
-        setLowBalance(true);
-        return _prev;
-      }
-      const res = await requestPayment(_prev, formData);
-      if (res?.success) setShowSuccess(true);
-      else if (res?.success === false) toast.error(res.message);
-      return res ?? _prev;
-    },
-    undefined,
-  );
+  const formRef = useRef<HTMLFormElement>(null);
+  const { requirePin, pinPopup, pinBusy } = useWithdrawPinGate(name);
 
+  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const formData = new FormData(e.currentTarget);
+    const amount = Number(formData.get("amount") || 0);
+    if (balance !== undefined && (balance <= 0 || amount > balance)) {
+      setLowBalance(true);
+      return;
+    }
+    // Withdrawal PIN gate: first time -> set PIN popup, afterwards -> enter PIN.
+    // requestPayment refuses to create the request without a valid PIN.
+    requirePin(
+      (pin) => {
+        formData.set("pin", pin);
+        return requestPayment(undefined, formData);
+      },
+      (res) => {
+        if (res?.success) {
+          setShowSuccess(true);
+          formRef.current?.reset();
+        } else if (res?.success === false) {
+          toast.error(res.message);
+        }
+      },
+    );
+  };
+
+  const busy = pinBusy;
   const inputCls = "w-full h-10 rounded-md border border-[#d9e2f0] bg-white text-[14px] text-[#16213a] placeholder:text-[#9aa4b8] outline-none focus:border-[#1f7cf0] focus:ring-1 focus:ring-[#1f7cf0] transition-all";
 
   return (
-    <form action={formAction} className="rounded-md bg-white border border-[#dfe6f2] p-2.5 flex flex-col gap-2.5 shadow-[0_4px_14px_rgba(11,61,145,0.06)]">
+    <form ref={formRef} onSubmit={handleSubmit} className="rounded-md bg-white border border-[#dfe6f2] p-2.5 flex flex-col gap-2.5 shadow-[0_4px_14px_rgba(11,61,145,0.06)]">
       <input type="hidden" name="staffId" value={staffId} />
       {lowBalance && <LowBalancePopup name={name} balance={balance ?? 0} onClose={() => setLowBalance(false)} />}
+      {pinPopup}
 
       <div className="flex items-center gap-2">
         <span className="size-8 rounded-md bg-[#e8f1ff] text-[#1f7cf0] flex items-center justify-center"><FileText size={17} /></span>
@@ -58,10 +75,11 @@ export function StaffPaymentRequestForm({ staffId, balance, name }: StaffPayment
         </span>
       </label>
 
-      <button type="submit" disabled={isPending} className="mt-0.5 h-11 w-full rounded-md bg-[linear-gradient(90deg,#0b3d91,#1f7cf0)] text-white font-extrabold text-[15px] flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-50 shadow-[0_8px_20px_rgba(31,124,240,0.35)]">
+      <button type="submit" disabled={busy} className="mt-0.5 h-11 w-full rounded-md bg-[linear-gradient(90deg,#0b3d91,#1f7cf0)] text-white font-extrabold text-[15px] flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-50 shadow-[0_8px_20px_rgba(31,124,240,0.35)]">
         <Send size={18} strokeWidth={2.3} />
-        {isPending ? "Sending..." : "Request Payment"}
+        {busy ? "Sending..." : "Request Payment"}
       </button>
+      <p className="text-[11.5px] text-[#5b6784] font-medium text-center">উত্তোলনের সময় আপনার উইথড্র PIN দিতে হবে।</p>
 
       {showSuccess && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-[70] p-4">

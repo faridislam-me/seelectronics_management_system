@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { toast } from "react-toastify";
 import LowBalancePopup from "@/components/ui/LowBalancePopup";
+import { useWithdrawPinGate } from "@/components/ui/WithdrawPinPopup";
 import { requestReferralPayment } from "@/actions";
 import { methodLogos, methodThemes } from "@/components/features/payments/paymentThemes";
 import clsx from "clsx";
@@ -30,6 +31,7 @@ export default function CashOutPage() {
   const [showSuccessModal, setShowSuccessModal] = useState(false);
   const [lastTxId, setLastTxId] = useState("");
   const [lowBalance, setLowBalance] = useState(false);
+  const { requirePin, pinPopup, pinBusy } = useWithdrawPinGate(data?.name);
 
   const handleRequest = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -37,24 +39,31 @@ export default function CashOutPage() {
     if (Number(data.balance || 0) <= 0 || Number(amount) > Number(data.balance || 0)) return setLowBalance(true);
     if (!walletNumber) return toast.error("ওয়ালেট নম্বর দিন");
 
-    startTransition(async () => {
-      const res = await requestReferralPayment({
-        amount: Number(amount),
-        paymentMethod,
-        walletNumber,
-        ...(note ? { note } : {}),
-      });
-
-      if (res.success) {
-        setLastTxId(res.requestId || "TXN" + Date.now().toString().slice(-6));
-        setShowSuccessModal(true);
-        setAmount("");
-        setWalletNumber("");
-        await refetch();
-      } else {
-        toast.error(res.message);
-      }
-    });
+    // Withdrawal PIN gate: first time -> "set PIN" popup, afterwards -> enter PIN.
+    // The server action refuses to create the request without a valid PIN.
+    requirePin(
+      (pin) =>
+        requestReferralPayment({
+          amount: Number(amount),
+          paymentMethod,
+          walletNumber,
+          pin,
+          ...(note ? { note } : {}),
+        }),
+      (res) => {
+        startTransition(async () => {
+          if (res.success) {
+            setLastTxId((res as { requestId?: string }).requestId || "TXN" + Date.now().toString().slice(-6));
+            setShowSuccessModal(true);
+            setAmount("");
+            setWalletNumber("");
+            await refetch();
+          } else {
+            toast.error(res.message);
+          }
+        });
+      },
+    );
   };
 
   const theme = methodThemes[paymentMethod] ?? methodThemes.bank;
@@ -64,6 +73,7 @@ export default function CashOutPage() {
   return (
     <>
       {lowBalance && <LowBalancePopup name={data?.name} balance={Number(data?.balance || 0)} onClose={() => setLowBalance(false)} />}
+      {pinPopup}
       {/* Title */}
       <section className="rounded-md bg-white border border-[#dfe6f2] p-2.5 flex items-center gap-2.5 shadow-[0_4px_14px_rgba(11,61,145,0.06)]">
         <Link href="/customer/referral" aria-label="Back" className="size-9 rounded-md bg-[#eef3fb] text-[#0b3d91] flex items-center justify-center shrink-0"><ArrowLeft size={18} /></Link>
@@ -137,10 +147,10 @@ export default function CashOutPage() {
       </section>
 
       {/* Request Payment */}
-      <button onClick={() => handleRequest()} disabled={isPending || !amount}
+      <button onClick={() => handleRequest()} disabled={isPending || pinBusy || !amount}
         className="w-full h-11 rounded-md bg-[linear-gradient(90deg,#0b3d91,#1f7cf0)] text-white text-[15px] font-extrabold inline-flex items-center justify-center gap-2 shadow-[0_8px_20px_rgba(31,124,240,0.3)] transition-all active:scale-[0.98] disabled:opacity-50 disabled:shadow-none">
-        <span>{isPending ? "Sending..." : "Request Payment"}</span>
-        {!isPending && <ArrowRight size={17} />}
+        <span>{isPending || pinBusy ? "Sending..." : "Request Payment"}</span>
+        {!(isPending || pinBusy) && <ArrowRight size={17} />}
       </button>
 
       {/* Success Modal */}

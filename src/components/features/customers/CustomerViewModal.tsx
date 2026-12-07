@@ -16,6 +16,7 @@ import React, { useEffect, useState } from "react";
 import { toast } from "react-toastify";
 import { getCustomerComplaints } from "@/actions/complaintActions";
 import { getCustomerMoneyHistory } from "@/actions/rechargeActions";
+import { getCustomerBalanceForAdmin } from "@/actions/balanceActions";
 import OperatorIcon, { OPERATOR_META } from "@/components/features/recharge/OperatorIcon";
 
 const MONEY_STATUS_META: Record<string, { label: string; cls: string }> = {
@@ -104,6 +105,22 @@ function CustomerViewModal({
       const res = await getCustomerComplaints(id);
       if (res.success && res.data) setComplaints(res.data);
     })();
+  }, []);
+
+  // Admin-only: the customer's current referral (and drive) wallet balance.
+  // Non-admin sessions get Unauthorized and the rows stay hidden.
+  const [balanceInfo, setBalanceInfo] = useState<{
+    referralBalance: number;
+    driveBalance: number;
+  } | null>(null);
+  useEffect(() => {
+    const id = customerId ?? customer?.customerId;
+    if (!id) return;
+    getCustomerBalanceForAdmin(id)
+      .then((res) => {
+        if (res.success && res.data) setBalanceInfo(res.data);
+      })
+      .catch((err) => console.error("customer balance load failed:", err));
   }, []);
 
   const serviceHistoryToggleHandler = async (
@@ -253,6 +270,31 @@ function CustomerViewModal({
                   <span className="mr-4 flex-shrink-0">:</span>
                   <span className="font-semibold">
                     {customerData.vipCardNumber}
+                  </span>
+                </div>
+              )}
+              {balanceInfo && (
+                <div className="flex border-b py-1">
+                  <span className="w-32 flex-shrink-0">Referral Balance</span>
+                  <span className="mr-4 flex-shrink-0">:</span>
+                  <span
+                    className={clsx(
+                      "px-2 py-0.5 rounded-md border text-[13px] font-bold tabular-nums",
+                      balanceInfo.referralBalance > 0
+                        ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                        : "bg-gray-50 text-gray-500 border-gray-200",
+                    )}
+                  >
+                    ৳{Math.round(balanceInfo.referralBalance).toLocaleString()}
+                  </span>
+                </div>
+              )}
+              {balanceInfo && balanceInfo.driveBalance > 0 && (
+                <div className="flex border-b py-1">
+                  <span className="w-32 flex-shrink-0">Drive Balance</span>
+                  <span className="mr-4 flex-shrink-0">:</span>
+                  <span className="px-2 py-0.5 rounded-md border text-[13px] font-bold tabular-nums bg-purple-50 text-purple-700 border-purple-200">
+                    ৳{Math.round(balanceInfo.driveBalance).toLocaleString()}
                   </span>
                 </div>
               )}

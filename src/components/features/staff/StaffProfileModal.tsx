@@ -16,7 +16,8 @@ import { useEffect, useState } from "react";
 import { toast } from "react-toastify";
 import StaffActionButtons from "./StaffActionButtons";
 import Link from "next/link";
-import { Wrench, CreditCard as CreditCardIcon } from "lucide-react";
+import { Wrench, CreditCard as CreditCardIcon, Wallet } from "lucide-react";
+import { getStaffBalanceForAdmin } from "@/actions/balanceActions";
 
 export default function StaffProfileModal({
   staffId,
@@ -34,6 +35,13 @@ export default function StaffProfileModal({
   } | null>(null);
   const [isLoading, setIsLoading] = useState(staffId ? true : false);
   const [tosContent, setTosContent] = useState<string | null>(null);
+  // Current available balance (credited earnings − own withdrawals). Admin-only
+  // action: non-admin sessions simply never see the block.
+  const [balanceInfo, setBalanceInfo] = useState<{
+    balance: number;
+    totalEarnings: number;
+    withdrawn: number;
+  } | null>(null);
   let userAgentInfo;
   if (staffData.userAgent) {
     userAgentInfo = parseUserAgent(staffData.userAgent);
@@ -85,6 +93,17 @@ export default function StaffProfileModal({
         setTosContent("Error loading agreement");
       });
   }, []);
+
+  // Load the staff member's balance once we know who they are.
+  useEffect(() => {
+    const id = staffId ?? staffData.staffId;
+    if (!id) return;
+    getStaffBalanceForAdmin(id)
+      .then((res) => {
+        if (res.success && res.data) setBalanceInfo(res.data);
+      })
+      .catch((err) => console.error("staff balance load failed:", err));
+  }, [staffId, staffData.staffId]);
   return (
     <Modal onClose={onClose} isVisible={true} title="Profile">
       {isLoading ? (
@@ -97,6 +116,40 @@ export default function StaffProfileModal({
             <ImageWithLightbox src={staffData.photoUrl || undefined} />
           </div>
           <div className="flex flex-col gap-6 mt-10">
+            {balanceInfo && (
+              <div>
+                <div className="font-semibold mb-2 p-1 bg-emerald-100 text-emerald-800 flex items-center gap-2">
+                  <Wallet size={16} />
+                  Balance
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="rounded-md border border-emerald-200 bg-emerald-50 p-3">
+                    <p className="text-[11px] uppercase font-bold tracking-widest text-emerald-700">
+                      Available Balance
+                    </p>
+                    <p className="text-2xl font-extrabold text-emerald-700 tabular-nums">
+                      ৳{Math.round(balanceInfo.balance).toLocaleString()}
+                    </p>
+                  </div>
+                  <div className="rounded-md border border-gray-200 bg-gray-50 p-3">
+                    <p className="text-[11px] uppercase font-bold tracking-widest text-gray-500">
+                      Total Credited
+                    </p>
+                    <p className="text-xl font-bold text-gray-800 tabular-nums">
+                      ৳{Math.round(balanceInfo.totalEarnings).toLocaleString()}
+                    </p>
+                  </div>
+                  <div className="rounded-md border border-gray-200 bg-gray-50 p-3">
+                    <p className="text-[11px] uppercase font-bold tracking-widest text-gray-500">
+                      Withdrawn / Spent
+                    </p>
+                    <p className="text-xl font-bold text-gray-800 tabular-nums">
+                      ৳{Math.round(balanceInfo.withdrawn).toLocaleString()}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-10">
               <div>
                 <div className="font-semibold mb-2 p-1 bg-blue-100">
